@@ -47,9 +47,9 @@ function DescentRig() {
   useFrame((state, dt) => {
     const delta = Math.min(dt, 1 / 20);
 
-    // Water is heavy: the camera lags behind the scroll.
+    // A touch of weight, but the camera stays with the scroll.
     const previous = descent.smoothProgress;
-    descent.smoothProgress = THREE.MathUtils.damp(previous, descent.progress, 2.4, delta);
+    descent.smoothProgress = THREE.MathUtils.damp(previous, descent.progress, 6, delta);
     descent.smoothDepth = progressToDepth(descent.smoothProgress);
     const d = descent.smoothDepth;
 

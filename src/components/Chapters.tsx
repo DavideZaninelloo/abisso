@@ -105,9 +105,10 @@ export function Chapters() {
         if (hero) {
           tl.set(el, shown).to(el, { duration: 0.5 }).to(el, { ...gone, duration: 0.5 });
         } else {
-          tl.fromTo(el, hidden, { ...shown, duration: 0.35 })
-            .to(el, { duration: 0.3 })
-            .to(el, { ...gone, duration: 0.35 });
+          // Readable for most of its pass across the screen, fading at the edges.
+          tl.fromTo(el, hidden, { ...shown, duration: 0.25 })
+            .to(el, { duration: 0.5 })
+            .to(el, { ...gone, duration: 0.25 });
         }
       });
     },

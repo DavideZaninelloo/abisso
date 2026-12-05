@@ -7,7 +7,7 @@
 export const MAX_DEPTH = 10935;
 
 /** Total scroll length of the page, in viewport heights. */
-export const PAGE_LENGTH_VH = 1200;
+export const PAGE_LENGTH_VH = 1000;
 
 /**
  * Scene units per unit of scroll progress. Objects that live at a fixed depth
