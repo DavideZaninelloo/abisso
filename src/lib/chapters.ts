@@ -1,4 +1,4 @@
-import { MAX_DEPTH } from "./descent";
+import { MAX_DEPTH, depthToProgress } from "./descent";
 
 /**
  * Copy of the descent, anchored to depths in metres.
@@ -99,3 +99,8 @@ export const CHAPTERS: readonly Chapter[] = [
     body: "Il punto più profondo conosciuto dell’oceano, nella Fossa delle Marianne.",
   },
 ];
+
+/** Scroll progress of every stop: each chapter, then the finale at the very end. */
+export function snapProgresses(): number[] {
+  return [...CHAPTERS.map((c) => depthToProgress(c.depth)), 1];
+}

@@ -27,8 +27,11 @@ varying float vDist;
 
 void main() {
   float edge = pow(sin(vUv.x * 3.14159), 6.0);
-  float fall = smoothstep(0.05, 1.0, vUv.y);
+  // Long soft tail: shafts dissolve well before their geometry ends.
+  float fall = smoothstep(0.3, 0.85, vUv.y);
   fall *= fall * fall;
+  // Soft entry just under the surface instead of a hard edge.
+  fall *= smoothstep(1.0, 0.8, vUv.y);
   // Fade shafts that pass close to the camera so they never read as solid planes.
   float near = smoothstep(5.0, 16.0, vDist);
   float flicker = 0.7 + 0.3 * sin(uTime * 0.5 + uSeed * 12.0 + vUv.y * 4.0);

@@ -6,10 +6,14 @@ import { Bloom, EffectComposer, Noise, Vignette } from "@react-three/postprocess
 import { BlendFunction } from "postprocessing";
 import * as THREE from "three";
 import { descent, SCENE_READY_EVENT } from "@/lib/descent-state";
-import { PALETTE, smoothstep } from "@/lib/descent";
+import { PALETTE, WORLD_SCALE, depthToProgress, progressToDepth, smoothstep } from "@/lib/descent";
 import { WaterSurface } from "./WaterSurface";
 import { LightRays } from "./LightRays";
 import { ParticleLayer } from "./Particles";
+import { Torch } from "./Torch";
+import { Jellyfish } from "./Jellyfish";
+import { Lure } from "./Lure";
+import { Seafloor } from "./Seafloor";
 
 const PALETTE_COLORS = PALETTE.map(([d, hex]) => [d, new THREE.Color(hex)] as const);
 
@@ -22,7 +26,10 @@ function paletteAt(depth: number, target: THREE.Color) {
   return target.copy(PALETTE_COLORS[PALETTE_COLORS.length - 1][1]);
 }
 
-/** Eases the depth, drives the camera and the water colour/fog. */
+/** Particle stream speed ceiling, in scene units per second. */
+const MAX_STREAM_SPEED = 1.1;
+
+/** Eases the descent, drives the camera, the torch aim and the water colour/fog. */
 function DescentRig() {
   const { camera, scene } = useThree();
   const look = useRef({ pitch: 0.32, yaw: 0 });
@@ -39,23 +46,47 @@ function DescentRig() {
 
   useFrame((state, dt) => {
     const delta = Math.min(dt, 1 / 20);
+
     // Water is heavy: the camera lags behind the scroll.
-    descent.smoothDepth = THREE.MathUtils.damp(descent.smoothDepth, descent.depth, 2.6, delta);
+    const previous = descent.smoothProgress;
+    descent.smoothProgress = THREE.MathUtils.damp(previous, descent.progress, 2.4, delta);
+    descent.smoothDepth = progressToDepth(descent.smoothProgress);
     const d = descent.smoothDepth;
+
+    // The particle stream follows how fast we move through the page, not how many
+    // metres that is: thousands of metres per scroll in the abyss would make it race.
+    const progressSpeed = delta > 0 ? (descent.smoothProgress - previous) / delta : 0;
+    const targetSpeed = THREE.MathUtils.clamp(
+      progressSpeed * WORLD_SCALE * 0.5,
+      -MAX_STREAM_SPEED,
+      MAX_STREAM_SPEED,
+    );
+    descent.streamSpeed = THREE.MathUtils.damp(descent.streamSpeed, targetSpeed, 3, delta);
+    descent.stream += descent.streamSpeed * delta;
 
     paletteAt(d, color);
     (scene.background as THREE.Color).copy(color);
     fog.color.copy(color);
-    fog.density = THREE.MathUtils.lerp(0.028, 0.075, smoothstep(0, 1500, d));
+    fog.density = THREE.MathUtils.lerp(0.028, 0.048, smoothstep(0, 1500, d));
 
-    // Looking up at the surface at 0 m, levelling out as we sink.
-    const basePitch = THREE.MathUtils.lerp(0.32, -0.04, smoothstep(0, 90, d));
-    const targetPitch = basePitch + descent.pointer.y * 0.06;
-    const targetYaw = -descent.pointer.x * 0.1;
+    // Look up at the surface at 0 m, level out, then tilt down towards the seafloor.
+    let basePitch = THREE.MathUtils.lerp(0.32, -0.04, smoothstep(0, 90, d));
+    basePitch = THREE.MathUtils.lerp(basePitch, -0.26, smoothstep(3900, 5000, d));
+    basePitch = THREE.MathUtils.lerp(basePitch, -0.14, smoothstep(5600, 8000, d));
+
+    // The torch follows the pointer; with no pointer (touch, idle) it sweeps slowly.
+    const t = state.clock.elapsedTime;
+    const idle = performance.now() - descent.pointerMovedAt > 4000;
+    const aimX = idle ? Math.sin(t * 0.31) * 0.45 : descent.pointer.x;
+    const aimY = idle ? Math.sin(t * 0.23) * 0.22 - 0.12 : descent.pointer.y;
+    descent.torch.x = THREE.MathUtils.damp(descent.torch.x, aimX, idle ? 1 : 6, delta);
+    descent.torch.y = THREE.MathUtils.damp(descent.torch.y, aimY, idle ? 1 : 6, delta);
+
+    const targetPitch = basePitch + descent.torch.y * 0.05;
+    const targetYaw = -descent.torch.x * 0.08;
     look.current.pitch = THREE.MathUtils.damp(look.current.pitch, targetPitch, 2, delta);
     look.current.yaw = THREE.MathUtils.damp(look.current.yaw, targetYaw, 2, delta);
 
-    const t = state.clock.elapsedTime;
     camera.rotation.set(
       look.current.pitch + Math.sin(t * 0.21) * 0.008,
       look.current.yaw + Math.sin(t * 0.13) * 0.012,
@@ -79,6 +110,19 @@ function ReadySignal() {
   return null;
 }
 
+/**
+ * Objects anchored at a depth live in this group; it rises as the camera descends.
+ * It follows the depth, not the raw scroll, so it holds still where the page
+ * scrolls without going deeper (the surface pause and the final stop).
+ */
+function World({ children }: { children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (group.current) group.current.position.y = depthToProgress(descent.smoothDepth) * WORLD_SCALE;
+  });
+  return <group ref={group}>{children}</group>;
+}
+
 // Stable props for the particle layers (array identity matters for memoisation).
 const SNOW_BOX: [number, number, number] = [44, 30, 44];
 const SWARM_BOX: [number, number, number] = [30, 40, 30];
@@ -95,6 +139,7 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
       <ReadySignal />
       <WaterSurface />
       <LightRays />
+      <Torch />
 
       {/* Plankton near the surface, marine snow below, occasional bioluminescent sparks. */}
       <ParticleLayer
@@ -103,7 +148,7 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
         glowRatio={0.035}
         size={0.9}
         drift={0.06}
-        depthFactor={0.35}
+        streamFactor={1}
         color="#cfeff2"
         glowColor="#5cf2e3"
         getBrightness={snowBrightness}
@@ -117,8 +162,8 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
         box={SWARM_BOX}
         glowRatio={1}
         size={1.1}
-        drift={0.9}
-        depthFactor={0.05}
+        drift={0.7}
+        streamFactor={0.4}
         color="#5cf2e3"
         glowColor="#7ff7ec"
         getBrightness={one}
@@ -126,6 +171,12 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
         getOpacity={swarmOpacity}
         seed={29}
       />
+
+      <World>
+        <Jellyfish />
+        <Lure />
+        <Seafloor lowPower={lowPower} />
+      </World>
 
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <Bloom intensity={0.9} luminanceThreshold={0.55} luminanceSmoothing={0.25} mipmapBlur />

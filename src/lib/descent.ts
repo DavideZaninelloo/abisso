@@ -7,7 +7,17 @@
 export const MAX_DEPTH = 10935;
 
 /** Total scroll length of the page, in viewport heights. */
-export const PAGE_LENGTH_VH = 1600;
+export const PAGE_LENGTH_VH = 1200;
+
+/**
+ * Scene units per unit of scroll progress. Objects that live at a fixed depth
+ * (jellyfish, the seafloor) are placed in this space, so they pass the camera
+ * at the same pace as the scroll.
+ */
+export const WORLD_SCALE = 140;
+
+/** Vertical position of a depth in the world group (deeper is lower). */
+export const worldY = (depth: number) => -depthToProgress(depth) * WORLD_SCALE;
 
 type Key = readonly [progress: number, depth: number];
 

@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { descent } from "@/lib/descent-state";
 import { seededRandom } from "@/lib/random";
+import { torchPower } from "./Torch";
 
 const vertexShader = /* glsl */ `
 uniform float uTime;
@@ -13,6 +14,8 @@ uniform float uDrift;
 uniform vec3 uBox;
 uniform float uPixelRatio;
 uniform float uSize;
+uniform vec2 uTorch;
+uniform float uAspect;
 
 attribute float aSize;
 attribute float aSeed;
@@ -21,6 +24,7 @@ attribute float aGlow;
 varying float vGlow;
 varying float vTwinkle;
 varying float vDist;
+varying float vLit;
 
 void main() {
   vec3 p = position;
@@ -32,6 +36,11 @@ void main() {
 
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
+
+  // Lit by the submarine torch: screen-space distance from the beam centre.
+  vec2 ndc = gl_Position.xy / gl_Position.w;
+  vec2 delta = (ndc - uTorch) * vec2(uAspect, 1.0);
+  vLit = smoothstep(0.55, 0.0, length(delta)) * smoothstep(40.0, 4.0, -mv.z);
 
   float size = uSize * aSize * mix(1.0, 1.8, aGlow);
   gl_PointSize = size * uPixelRatio * (30.0 / max(-mv.z, 0.5));
@@ -49,18 +58,22 @@ uniform float uBrightness;
 uniform float uGlowAmount;
 uniform float uOpacity;
 uniform float uFar;
+uniform float uTorchPower;
 
 varying float vGlow;
 varying float vTwinkle;
 varying float vDist;
+varying float vLit;
 
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float disc = smoothstep(0.5, 0.0, d);
   float glow = vGlow * uGlowAmount;
 
-  vec3 col = mix(uColor * uBrightness, uGlowColor * (0.4 + 2.2 * vTwinkle), glow);
-  float alpha = disc * mix(0.55 * uBrightness, 1.0, glow);
+  float lit = vLit * uTorchPower;
+  float brightness = uBrightness + lit * 1.4;
+  vec3 col = mix(uColor * brightness, uGlowColor * (0.4 + 2.2 * vTwinkle), glow);
+  float alpha = disc * mix(0.55 * brightness, 1.0, glow);
   alpha *= 1.0 - smoothstep(uFar * 0.6, uFar, vDist);
   alpha *= uOpacity;
   gl_FragColor = vec4(col, alpha);
@@ -75,8 +88,8 @@ export type ParticleLayerProps = {
   size: number;
   /** Upward drift speed, independent of scrolling. */
   drift: number;
-  /** How fast particles stream upward per metre of descent. */
-  depthFactor: number;
+  /** Share of the descent stream applied to this layer (parallax). */
+  streamFactor: number;
   color: string;
   glowColor: string;
   /** Per-frame values derived from the smoothed depth. */
@@ -92,7 +105,7 @@ export function ParticleLayer({
   glowRatio,
   size,
   drift,
-  depthFactor,
+  streamFactor,
   color,
   glowColor,
   getBrightness,
@@ -144,6 +157,9 @@ export function ParticleLayer({
           uGlowAmount: { value: 0 },
           uOpacity: { value: 1 },
           uFar: { value: box[2] * 0.6 },
+          uTorch: { value: new THREE.Vector2() },
+          uAspect: { value: 1 },
+          uTorchPower: { value: 0 },
         },
         transparent: true,
         depthWrite: false,
@@ -156,7 +172,10 @@ export function ParticleLayer({
     const d = descent.smoothDepth;
     const u = material.uniforms;
     u.uTime.value = state.clock.elapsedTime;
-    u.uOffset.value = d * depthFactor;
+    u.uOffset.value = descent.stream * streamFactor;
+    u.uTorch.value.set(descent.torch.x, descent.torch.y);
+    u.uAspect.value = state.size.width / Math.max(1, state.size.height);
+    u.uTorchPower.value = torchPower(d);
     u.uPixelRatio.value = dpr;
     u.uBrightness.value = getBrightness(d);
     u.uGlowAmount.value = getGlowAmount(d);
