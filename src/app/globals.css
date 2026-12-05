@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #e8f1f2;
+  --color-glow: #5cf2e3;
+  --color-lure: #ffb547;
+  --color-surface: #1e6f8c;
+  --color-abyss: #020509;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+html {
+  /* Shown behind the canvas before WebGL starts, and if it never does. */
+  background: linear-gradient(to bottom, #1e6f8c 0%, #0b3a55 12%, #061826 30%, #020509 60%);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+}
+
+main {
+  /* Keeps copy legible over the bright surface water. */
+  text-shadow: 0 1px 24px rgb(2 5 9 / 0.45);
+}
+
+::selection {
+  background: rgb(92 242 227 / 0.3);
+  color: var(--color-ink);
+}
+
+@keyframes ping-sonar {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(14);
+    opacity: 0;
+  }
+}
+
+@keyframes cue {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+    transform-origin: top;
+    opacity: 0.3;
+  }
+  50% {
+    transform: scaleY(1);
+    transform-origin: top;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
