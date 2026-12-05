@@ -13,7 +13,7 @@ import { ParticleLayer } from "./Particles";
 import { Torch } from "./Torch";
 import { Jellyfish } from "./Jellyfish";
 import { Lure } from "./Lure";
-import { Seafloor } from "./Seafloor";
+import { Seafloor, trenchOffset } from "./Seafloor";
 
 const PALETTE_COLORS = PALETTE.map(([d, hex]) => [d, new THREE.Color(hex)] as const);
 
@@ -71,7 +71,7 @@ function DescentRig() {
 
     // Look up at the surface at 0 m, level out, then tilt down towards the seafloor.
     let basePitch = THREE.MathUtils.lerp(0.32, -0.04, smoothstep(0, 90, d));
-    basePitch = THREE.MathUtils.lerp(basePitch, -0.26, smoothstep(3900, 5000, d));
+    basePitch = THREE.MathUtils.lerp(basePitch, -0.36, smoothstep(3900, 5000, d));
     basePitch = THREE.MathUtils.lerp(basePitch, -0.14, smoothstep(5600, 8000, d));
 
     // The torch follows the pointer; with no pointer (touch, idle) it sweeps slowly.
@@ -118,7 +118,9 @@ function ReadySignal() {
 function World({ children }: { children: React.ReactNode }) {
   const group = useRef<THREE.Group>(null);
   useFrame(() => {
-    if (group.current) group.current.position.y = depthToProgress(descent.smoothDepth) * WORLD_SCALE;
+    if (!group.current) return;
+    group.current.position.y = depthToProgress(descent.smoothDepth) * WORLD_SCALE;
+    group.current.position.x = -trenchOffset(descent.smoothDepth);
   });
   return <group ref={group}>{children}</group>;
 }

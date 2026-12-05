@@ -9,6 +9,9 @@ import { smoothstep } from "@/lib/descent";
 /** The torch switches on as sunlight runs out. */
 export const torchPower = (depth: number) => smoothstep(650, 1250, depth);
 
+/** Wide floodlights aimed down, switched on as the bottom comes into range. */
+const floodPower = (depth: number) => smoothstep(4300, 5000, depth);
+
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -58,8 +61,15 @@ export function Torch() {
   const rig = useRef<THREE.Group>(null);
   const spot = useRef<THREE.SpotLight>(null);
   const lamp = useRef<THREE.PointLight>(null);
+  const flood = useRef<THREE.SpotLight>(null);
   const halo = useRef<THREE.Mesh>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
+  // Down and ahead of the vehicle, in the rig's own space.
+  const floodTarget = useMemo(() => {
+    const o = new THREE.Object3D();
+    o.position.set(0, -6, -7);
+    return o;
+  }, []);
 
   const material = useMemo(
     () =>
@@ -81,7 +91,8 @@ export function Torch() {
 
   useEffect(() => {
     if (spot.current) spot.current.target = target;
-  }, [target]);
+    if (flood.current) flood.current.target = floodTarget;
+  }, [target, floodTarget]);
 
   useFrame((state) => {
     const power = torchPower(descent.smoothDepth);
@@ -104,6 +115,7 @@ export function Torch() {
     );
     if (spot.current) spot.current.intensity = 320 * power;
     if (lamp.current) lamp.current.intensity = 9 * power;
+    if (flood.current) flood.current.intensity = 90 * floodPower(descent.smoothDepth);
 
     if (halo.current) {
       // Cover the whole frame, one unit in front of the camera.
@@ -117,6 +129,17 @@ export function Torch() {
   return (
     <group ref={rig}>
       <primitive object={target} />
+      <primitive object={floodTarget} />
+      <spotLight
+        ref={flood}
+        position={[0, -0.5, 0]}
+        color="#cfe9ff"
+        angle={0.95}
+        penumbra={1}
+        distance={28}
+        decay={2}
+        intensity={0}
+      />
       <spotLight
         ref={spot}
         position={[0, -0.4, 0]}

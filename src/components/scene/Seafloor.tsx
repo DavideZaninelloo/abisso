@@ -3,12 +3,20 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
-import { worldY } from "@/lib/descent";
+import { smoothstep, worldY } from "@/lib/descent";
 
 /** Depth at which the camera meets the abyssal plain and drops into the trench. */
 const PLAIN_DEPTH = 5200;
 /** How far above the terrain the camera stays. */
 const CLEARANCE = 1.5;
+/** The trench runs beside the descent line, so the camera first sees open plain. */
+const TRENCH_X = 11;
+
+/**
+ * Sideways glide that carries the camera from above the plain to above the trench,
+ * just before it would touch the bottom. Applied to the whole world group.
+ */
+export const trenchOffset = (depth: number) => smoothstep(4700, 5400, depth) * TRENCH_X;
 
 /**
  * The abyssal plain with a trench cut through it along the view direction.
@@ -33,12 +41,13 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       // Gentle undulation of the plain, plus fine sediment texture.
-      let h = noise.noise(x * 0.035, z * 0.035) * 1.4 + noise.noise(x * 0.18, z * 0.18) * 0.25;
+      let h = noise.noise(x * 0.035, z * 0.035) * 0.8 + noise.noise(x * 0.18, z * 0.18) * 0.25;
       // Trench: steep ragged walls around a narrow flat floor, wide enough that the
       // camera never brushes a wall on the way down.
+      const tx = x - TRENCH_X;
       const halfWidth = 4.6 + noise.noise(z * 0.05, 3.1) * 0.8;
-      const wall = 1 - THREE.MathUtils.smoothstep(Math.abs(x), halfWidth * 0.75, halfWidth * 2.3);
-      const rough = noise.noise(x * 0.3, z * 0.12) * 1.2 * wall * (1 - wall) * 4;
+      const wall = 1 - THREE.MathUtils.smoothstep(Math.abs(tx), halfWidth * 0.75, halfWidth * 2.3);
+      const rough = noise.noise(tx * 0.3, z * 0.12) * 1.2 * wall * (1 - wall) * 4;
       h -= trenchDepth * Math.pow(wall, 1.6) - rough;
       pos.setY(i, plain + h);
     }

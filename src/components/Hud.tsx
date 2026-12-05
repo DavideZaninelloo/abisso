@@ -30,6 +30,7 @@ function formatLight(pct: number) {
  */
 export function Hud() {
   const depthRef = useRef<HTMLSpanElement>(null);
+  const markerDepthRef = useRef<HTMLSpanElement>(null);
   const pressureRef = useRef<HTMLSpanElement>(null);
   const tempRef = useRef<HTMLSpanElement>(null);
   const lightRef = useRef<HTMLSpanElement>(null);
@@ -43,7 +44,9 @@ export function Hud() {
     const loop = () => {
       // The scene eases the depth; without WebGL fall back to the raw value.
       const d = descent.sceneReady ? descent.smoothDepth : descent.depth;
-      if (depthRef.current) depthRef.current.textContent = metres.format(d);
+      const depthText = metres.format(d);
+      if (depthRef.current) depthRef.current.textContent = depthText;
+      if (markerDepthRef.current) markerDepthRef.current.textContent = depthText;
       if (pressureRef.current) pressureRef.current.textContent = metres.format(pressureAtm(d));
       if (tempRef.current) tempRef.current.textContent = oneDecimal.format(temperatureC(d));
       if (lightRef.current) lightRef.current.textContent = formatLight(sunlightPct(d));
@@ -120,6 +123,10 @@ export function Hud() {
           </span>
           <div ref={markerRef} className="absolute inset-x-0 top-0 h-full will-change-transform">
             <span className="absolute left-1/2 top-0 block size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_12px_2px_rgba(92,242,227,0.7)]" />
+            {/* Small screens have no instrument panel: the depth rides on the marker. */}
+            <span className="absolute right-3 top-0 -translate-y-1/2 whitespace-nowrap text-[10px] tracking-[0.12em] text-ink tabular-nums md:hidden">
+              <span ref={markerDepthRef}>0</span> m
+            </span>
           </div>
         </div>
       </div>

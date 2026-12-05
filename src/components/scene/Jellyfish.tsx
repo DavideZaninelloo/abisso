@@ -170,9 +170,12 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
     const u = bellMaterial.uniforms;
     u.uTime.value = t;
 
-    // Slow drift, and a little lift on each pulse.
+    // Slow drift, and a little lift on each pulse. On a portrait screen they are
+    // pulled in towards the centre so they stay in frame.
+    const aspect = state.size.width / Math.max(1, state.size.height);
+    const spread = THREE.MathUtils.clamp(aspect / 1.5, 0.4, 1);
     g.position.set(
-      spec.x + Math.sin(t * 0.2 + spec.seed * 10) * 0.6,
+      spec.x * spread + Math.sin(t * 0.2 + spec.seed * 10) * 0.6,
       worldY(spec.depth) + Math.sin(t * 1.5 + spec.seed * 6.28) * 0.08,
       spec.z,
     );
@@ -187,7 +190,6 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
 
     // Light up when the torch passes over them.
     projected.project(state.camera);
-    const aspect = state.size.width / Math.max(1, state.size.height);
     const dx = (projected.x - descent.torch.x) * aspect;
     const dy = projected.y - descent.torch.y;
     const touched = Math.hypot(dx, dy) < 0.28 * spec.scale + 0.12 ? 1 : 0;
