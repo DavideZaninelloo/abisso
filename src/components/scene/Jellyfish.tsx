@@ -170,12 +170,19 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
     const u = bellMaterial.uniforms;
     u.uTime.value = t;
 
-    // Slow drift, and a little lift on each pulse. On a portrait screen they are
-    // pulled in towards the centre so they stay in frame.
+    // Slow drift, and a little lift on each pulse.
     const aspect = state.size.width / Math.max(1, state.size.height);
-    const spread = THREE.MathUtils.clamp(aspect / 1.5, 0.4, 1);
+    // On a portrait screen the copy spans almost the whole width, so the jellyfish
+    // keep to the side edges (partly cut by the frame) and shrink a little,
+    // instead of floating behind the titles.
+    const portrait = THREE.MathUtils.smoothstep(aspect, 1.1, 0.8);
+    const cam = state.camera as THREE.PerspectiveCamera;
+    const halfWidth = -spec.z * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * aspect;
+    const edgeX = Math.sign(spec.x) * halfWidth * (0.92 + (spec.seed - 0.5) * 0.12);
+    const x = THREE.MathUtils.lerp(spec.x, edgeX, portrait);
+    g.scale.setScalar(spec.scale * (1 - 0.3 * portrait));
     g.position.set(
-      spec.x * spread + Math.sin(t * 0.2 + spec.seed * 10) * 0.6,
+      x + Math.sin(t * 0.2 + spec.seed * 10) * 0.6 * (1 - 0.6 * portrait),
       worldY(spec.depth) + Math.sin(t * 1.5 + spec.seed * 6.28) * 0.08,
       spec.z,
     );
@@ -198,7 +205,7 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
   });
 
   return (
-    <group ref={group} scale={spec.scale}>
+    <group ref={group}>
       <mesh geometry={bellGeometry} material={bellMaterial} />
       <lineSegments geometry={tentacles} material={tentacleMaterial} />
     </group>
