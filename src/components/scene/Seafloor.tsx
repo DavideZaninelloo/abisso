@@ -6,6 +6,7 @@ import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { smoothstep, worldY } from "@/lib/descent";
 import { SedimentCloud } from "./SedimentCloud";
+import { Hadal } from "./Hadal";
 
 /** Depth at which the camera meets the abyssal plain and drops into the trench. */
 const PLAIN_DEPTH = 5200;
@@ -248,6 +249,7 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
       <mesh geometry={geometry} material={material} />
       <Nodules terrain={terrain} lowPower={lowPower} />
       <SedimentCloud ground={terrain} trenchX={TRENCH_X} lowPower={lowPower} />
+      <Hadal ground={terrain} trenchX={TRENCH_X} lowPower={lowPower} />
     </>
   );
 }
