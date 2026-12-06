@@ -17,11 +17,18 @@ export type Chapter = {
 };
 
 export type Plate = {
+  /** Still image; for a video plate, its first frame (shown while the video loads). */
   src: string;
+  /** Muted archive footage that plays while the plate is on screen. */
+  video?: {
+    src: string;
+    /** Loop while visible; otherwise play once from the start on each entry and hold the last frame. */
+    loop: boolean;
+  };
   width: number;
   height: number;
   alt: string;
-  /** Plate number, in roman numerals, as in a printed expedition report. */
+  /** Number in roman numerals, counted separately for stills (Tav.) and footage (Film). */
   number: string;
   caption: string;
 };
@@ -42,12 +49,12 @@ export const CHAPTERS: readonly Chapter[] = [
     eyebrow: "La missione",
     body: "Esploriamo gli abissi oceanici e rendiamo pubblico tutto ciò che troviamo: mappe, immagini, specie mai descritte.",
     plate: {
-      src: "/media/plates/nave.webp",
+      src: "/media/plates/sommergibile.webp",
       width: 1200,
       height: 806,
-      alt: "Una nave oceanografica bianca, piccola sull'orizzonte, in mare aperto all'alba sotto un cielo coperto.",
+      alt: "Un piccolo sommergibile bianco e giallo sul ponte bagnato della nave; due tecnici in tenuta arancione controllano i tubi.",
       number: "I",
-      caption: "La nave appoggio, all'alba del primo giorno di campagna",
+      caption: "Controlli sul ponte prima dell'immersione",
     },
   },
   {
@@ -58,12 +65,13 @@ export const CHAPTERS: readonly Chapter[] = [
     title: "Zona del crepuscolo",
     body: "Qui resta circa l’1% della luce del sole. Abbastanza per distinguere il sopra dal sotto, non per vedere.",
     plate: {
-      src: "/media/plates/sommergibile.webp",
-      width: 1200,
-      height: 806,
-      alt: "Un piccolo sommergibile bianco e giallo sul ponte bagnato della nave; due tecnici in tenuta arancione controllano i tubi.",
-      number: "II",
-      caption: "Controlli sul ponte prima dell'immersione",
+      src: "/media/plates/immersione.webp",
+      video: { src: "/media/plates/immersione.mp4", loop: false },
+      width: 720,
+      height: 480,
+      alt: "Ripresa dalla poppa: il sommergibile appeso al cavo della gru viene calato in mare finché le onde si chiudono sulla sua cupola gialla.",
+      number: "I",
+      caption: "Il sommergibile lascia la superficie",
     },
   },
   {
@@ -80,6 +88,15 @@ export const CHAPTERS: readonly Chapter[] = [
     eyebrow: "1.000 m · Batipelagica",
     title: "Zona della mezzanotte",
     body: "Da qui in giù la luce del sole non arriva più. L’unica luce è quella che producono gli animali.",
+    plate: {
+      src: "/media/plates/esca.webp",
+      video: { src: "/media/plates/esca.mp4", loop: true },
+      width: 720,
+      height: 480,
+      alt: "Nel buio pulsa una piccola luce ambra; il faro del ROV rivela per un attimo la rana pescatrice che la porta sulla testa, poi il pesce torna nel nero.",
+      number: "II",
+      caption: "Rana pescatrice ripresa dal ROV",
+    },
   },
   {
     id: "bioluminescenza",
@@ -107,7 +124,7 @@ export const CHAPTERS: readonly Chapter[] = [
       width: 1200,
       height: 800,
       alt: "Il fondale abissale illuminato da due fari: sedimento chiaro, oloturie e particelle di neve marina sospese nei fasci di luce.",
-      number: "III",
+      number: "II",
       caption: "Pianura abissale sotto i fari del ROV",
     },
   },
@@ -125,6 +142,15 @@ export const CHAPTERS: readonly Chapter[] = [
     kind: "fact",
     align: "left",
     body: "Oltre 800 atmosfere. Su ogni centimetro quadrato preme il peso di un’utilitaria.",
+    plate: {
+      src: "/media/plates/portello.webp",
+      video: { src: "/media/plates/portello.mp4", loop: false },
+      width: 720,
+      height: 480,
+      alt: "Dall'interno del sommergibile, una mano in guanto chiude il portello d'acciaio sul cielo grigio e gira il volantino di chiusura.",
+      number: "III",
+      caption: "Il portello si chiude: da qui regge solo l'acciaio",
+    },
   },
   {
     id: "challenger",

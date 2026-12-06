@@ -99,25 +99,54 @@ function warpPlate(figure: HTMLElement) {
   const filterId = figure.dataset.filterId;
   const warp = figure.querySelector<SVGElement>("[data-plate-warp]");
   const noise = figure.querySelector<SVGElement>("[data-plate-noise]");
-  const image = figure.querySelector<SVGElement>("[data-plate-image]");
-  if (!filterId || !warp || !noise || !image) return;
+  const target = figure.querySelector<SVGElement | HTMLVideoElement>("[data-plate-image]");
+  if (!filterId || !warp || !noise || !target) return;
+  const video = target instanceof HTMLVideoElement ? target : null;
+
+  // Stills live in the SVG's own coordinates; a video is filtered in CSS pixels,
+  // so the same look needs the strength and the ripple size rescaled.
+  const pixelScale = () => (video ? video.clientWidth / Math.max(1, video.width) : 1);
+  const setFilter = (on: boolean) => {
+    const value = on ? `url(#${filterId})` : "";
+    if (video) video.style.filter = value;
+    else if (on) target.setAttribute("filter", value);
+    else target.removeAttribute("filter");
+  };
 
   let filtered = false;
   const apply = (progress: number) => {
     // 1 at the screen edges, 0 across the middle stretch.
     const edge = progress < 0.32 ? 1 - progress / 0.32 : progress > 0.68 ? (progress - 0.68) / 0.32 : 0;
     const k = edge * edge * (3 - 2 * edge);
-    if (k < 0.002) {
+    // Off screen (progress pinned at 0 or 1) or settled: no filter at all.
+    if (k < 0.002 || progress <= 0 || progress >= 1) {
       // A filter left on, even at zero strength, costs a repaint on every frame.
-      if (filtered) image.removeAttribute("filter");
+      if (filtered) setFilter(false);
       filtered = false;
       return;
     }
-    if (!filtered) image.setAttribute("filter", `url(#${filterId})`);
+    if (!filtered) setFilter(true);
     filtered = true;
-    warp.setAttribute("scale", (k * 90).toFixed(1));
+    const r = pixelScale();
+    warp.setAttribute("scale", (k * 90 * r).toFixed(1));
     // The pattern drifts with the scroll, so the ripple moves instead of sitting still.
-    noise.setAttribute("baseFrequency", `${(0.004 + progress * 0.003).toFixed(4)} ${(0.02 + k * 0.012).toFixed(4)}`);
+    const fx = (0.004 + progress * 0.003) / r;
+    const fy = (0.02 + k * 0.012) / r;
+    noise.setAttribute("baseFrequency", `${fx.toFixed(4)} ${fy.toFixed(4)}`);
+  };
+
+  // Footage plays only while its plate is on screen. A one-shot clip restarts on
+  // every entry and then holds its last frame.
+  const play = (on: boolean) => {
+    if (!video) return;
+    if (!on) {
+      video.pause();
+      return;
+    }
+    if (video.dataset.plateVideo === "once") video.currentTime = 0;
+    video.play().catch(() => {
+      // Autoplay refused (e.g. data saver): the poster frame stays, which is fine.
+    });
   };
 
   ScrollTrigger.create({
@@ -126,6 +155,7 @@ function warpPlate(figure: HTMLElement) {
     end: "bottom top",
     onUpdate: (self) => apply(self.progress),
     onRefresh: (self) => apply(self.progress),
+    onToggle: (self) => play(self.isActive),
   });
 }
 
