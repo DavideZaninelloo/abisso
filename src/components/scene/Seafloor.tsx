@@ -15,8 +15,22 @@ const TRENCH_X = 11;
 /** Terrain patch size, in scene units; centred on the descent line. */
 const SIZE = 170;
 const Z_OFFSET = -SIZE / 2 + 22;
-/** Size of one tile of the sediment texture, in scene units. */
-const TILE = 5;
+/** Size of one tile of the photo textures, in scene units. */
+const SEDIMENT_TILE = 4;
+const ROCK_TILE = 7;
+
+/**
+ * Photo-scanned materials from ambientCG (CC0): Ground054, a pitted fine sediment
+ * that reads like burrowed abyssal ooze, and Rock058 for the trench walls.
+ * `*-color` has the ambient occlusion baked in; `*-data` packs height (R),
+ * occlusion (G) and roughness (B). Prepared with ffmpeg, see docs/asset-pipeline.md.
+ */
+const TEXTURES = {
+  sedimentColor: "/media/seafloor/sediment-color.webp",
+  sedimentData: "/media/seafloor/sediment-data.webp",
+  rockColor: "/media/seafloor/rock-color.webp",
+  rockData: "/media/seafloor/rock-data.webp",
+} as const;
 
 /**
  * Sideways glide that carries the camera from above the plain to above the trench,
@@ -69,128 +83,110 @@ function makeTerrain() {
 }
 
 /**
- * Seamless sediment texture: soft mottling, fine grain, ripples left by currents
- * and the dark specks of tiny nodules. Returns a colour map and a bump map.
+ * Triplanar texturing: each texture is projected along the three axes and blended
+ * by the surface normal, so the steep trench walls get undistorted rock instead
+ * of the plane's UVs stretched into streaks. Sediment covers the flats, rock the
+ * slopes; a coarse layer breaks up the repetition; the height channel drives a
+ * screen-space bump, with a finer second layer up close.
  */
-function makeSedimentTextures(size: number) {
-  const noise = new SimplexNoise({ random: mulberry(23) });
-  const height = new Float32Array(size * size);
-  const color = new Uint8Array(size * size * 4);
-  const bump = new Uint8Array(size * size * 4);
-  const TAU = Math.PI * 2;
+function applyTriplanar(
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  textures: Record<keyof typeof TEXTURES, THREE.Texture>,
+  lowPower: boolean,
+) {
+  shader.uniforms.tSedimentColor = { value: textures.sedimentColor };
+  shader.uniforms.tSedimentData = { value: textures.sedimentData };
+  shader.uniforms.tRockColor = { value: textures.rockColor };
+  shader.uniforms.tRockData = { value: textures.rockData };
+  shader.uniforms.uBump = { value: 0.8 };
 
-  // Sampling 4D noise on a torus makes the tile wrap without seams.
-  const torus = (u: number, v: number, freq: number, o: number) => {
-    const r = freq / TAU;
-    return noise.noise4d(
-      Math.cos(u * TAU) * r + o,
-      Math.sin(u * TAU) * r + o,
-      Math.cos(v * TAU) * r - o,
-      Math.sin(v * TAU) * r - o,
-    );
-  };
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const v = y / size;
-      const mottle = torus(u, v, 2, 0) * 0.5 + torus(u, v, 5, 3) * 0.3;
-      const grain = torus(u, v, 24, 9) * 0.5 + torus(u, v, 60, 17) * 0.3;
-      // Ripple marks: soft crests, bent by low-frequency noise.
-      const ripple = Math.sin((v + torus(u, v, 3, 31) * 0.05) * TAU * 7) * 0.5 + 0.5;
-      const speck = Math.max(0, torus(u, v, 40, 47) - 0.55) * 4;
-      const h = mottle * 0.4 + grain * 0.25 + ripple * 0.35 - speck * 0.6;
-      height[y * size + x] = h;
-
-      // Pale grey-beige sediment, darker in patches and where the specks lie.
-      const tone = THREE.MathUtils.clamp(0.62 + mottle * 0.16 + grain * 0.06 - speck * 0.45, 0.08, 1);
-      const i = (y * size + x) * 4;
-      color[i] = Math.round(255 * tone * 0.93);
-      color[i + 1] = Math.round(255 * tone * 0.9);
-      color[i + 2] = Math.round(255 * tone * 0.82);
-      color[i + 3] = 255;
-      const b = Math.round(THREE.MathUtils.clamp(0.5 + h * 0.5, 0, 1) * 255);
-      bump[i] = b;
-      bump[i + 1] = b;
-      bump[i + 2] = b;
-      bump[i + 3] = 255;
-    }
-  }
-
-  const setup = (data: Uint8Array, srgb: boolean) => {
-    const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(SIZE / TILE, SIZE / TILE);
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = 8;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { map: setup(color, true), bumpMap: setup(bump, false) };
-}
-
-/**
- * Triplanar texturing: the sediment texture is projected along all three axes and
- * blended by the surface normal, so the steep trench walls get undistorted rock
- * texture instead of the plane's UVs stretched into vertical streaks. The bump is
- * also triplanar, with a finer second layer, and a coarse layer modulates the
- * colour so the tile never visibly repeats.
- */
-function applyTriplanar(shader: THREE.WebGLProgramParametersWithUniforms, lowPower: boolean) {
-  shader.uniforms.uTile = { value: TILE };
   shader.vertexShader = shader.vertexShader
-    .replace(
-      "#include <common>",
-      "#include <common>\nvarying vec3 vObjPos;\nvarying vec3 vObjNormal;",
-    )
-    .replace(
-      "#include <begin_vertex>",
-      "#include <begin_vertex>\nvObjPos = position;\nvObjNormal = normal;",
-    );
+    .replace("#include <common>", "#include <common>\nvarying vec3 vObjPos;\nvarying vec3 vObjNormal;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvObjPos = position;\nvObjNormal = normal;");
 
   const helpers = /* glsl */ `
-uniform float uTile;
+uniform sampler2D tSedimentColor;
+uniform sampler2D tSedimentData;
+uniform sampler2D tRockColor;
+uniform sampler2D tRockData;
+uniform float uBump;
 varying vec3 vObjPos;
 varying vec3 vObjNormal;
 vec3 triWeights() {
   vec3 w = pow(abs(normalize(vObjNormal)), vec3(4.0));
   return w / (w.x + w.y + w.z);
 }
-vec4 triSample(sampler2D tex, float scale) {
+vec4 triSample(sampler2D tex, float tile) {
   vec3 w = triWeights();
-  vec3 p = vObjPos / scale;
+  vec3 p = vObjPos / tile;
   return texture2D(tex, p.zy) * w.x + texture2D(tex, p.xz) * w.y + texture2D(tex, p.xy + 0.37) * w.z;
 }
+vec3 sfPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {
+  vec3 sx = normalize(dFdx(surfPos));
+  vec3 sy = normalize(dFdy(surfPos));
+  vec3 r1 = cross(sy, surfNorm);
+  vec3 r2 = cross(surfNorm, sx);
+  float det = dot(sx, r1) * faceDir;
+  vec3 grad = sign(det) * (dHdxy.x * r1 + dHdxy.y * r2);
+  return normalize(abs(det) * surfNorm - grad);
+}
 `;
-  const detail = lowPower ? "" : "h += 0.4 * triSample(bumpMap, uTile * 0.27).r;";
+  const sediment = SEDIMENT_TILE.toFixed(2);
+  const rock = ROCK_TILE.toFixed(2);
+  const detail = lowPower
+    ? ""
+    : `sfHeight += 0.35 * mix(triSample(tSedimentData, ${sediment} * 0.29).r, triSample(tRockData, ${rock} * 0.31).r, sfRock);`;
+
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${helpers}`)
     .replace(
       "#include <map_fragment>",
       /* glsl */ `
-#ifdef USE_MAP
-  vec4 sampledDiffuseColor = triSample(map, uTile);
-  // Coarse layer: broad light and dark patches that break up the repetition.
-  float macro = triSample(map, uTile * 5.3).r;
-  sampledDiffuseColor.rgb *= 0.7 + macro * 0.75;
-  diffuseColor *= sampledDiffuseColor;
-#endif
+  // Rock where the ground is steep, sediment on the flats, with a ragged edge.
+  float sfSlope = abs(normalize(vObjNormal).y);
+  vec4 sfSedData = triSample(tSedimentData, ${sediment});
+  vec4 sfRockData = triSample(tRockData, ${rock});
+  float sfRock = 1.0 - smoothstep(0.5, 0.8, sfSlope + (sfSedData.r - 0.5) * 0.25);
+  vec4 sfColor = mix(triSample(tSedimentColor, ${sediment}), triSample(tRockColor, ${rock}), sfRock);
+  // Coarse layer: broad light and dark patches that hide the tiling.
+  float sfMacro = dot(triSample(tSedimentColor, ${sediment} * 6.1).rgb, vec3(0.333));
+  sfColor.rgb *= 0.65 + sfMacro * 0.9;
+  diffuseColor *= sfColor;
+  float sfHeight = mix(sfSedData.r, sfRockData.r, sfRock);
+  float sfRoughness = mix(sfSedData.b, sfRockData.b, sfRock);
 `,
+    )
+    .replace(
+      "#include <roughnessmap_fragment>",
+      "float roughnessFactor = roughness * mix(0.8, 1.0, sfRoughness);",
     )
     .replace(
       "#include <normal_fragment_maps>",
       /* glsl */ `
-#ifdef USE_BUMPMAP
-  float h = triSample(bumpMap, uTile).r;
   ${detail}
-  vec2 dHdxy = vec2(dFdx(h), dFdy(h)) * bumpScale;
-  normal = perturbNormalArb(-vViewPosition, normal, dHdxy, faceDirection);
-#endif
+  // The relief fades with distance: far away the texels are smaller than a pixel
+  // and the bump would only add shimmering stripes.
+  float sfNear = 1.0 - smoothstep(2.5, 8.0, length(vViewPosition));
+  normal = sfPerturb(-vViewPosition, normal, vec2(dFdx(sfHeight), dFdy(sfHeight)) * uBump * sfNear, faceDirection);
 `,
     );
+}
+
+function loadTextures() {
+  const loader = new THREE.TextureLoader();
+  const load = (url: string, srgb: boolean) => {
+    const t = loader.load(url);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return {
+    sedimentColor: load(TEXTURES.sedimentColor, true),
+    sedimentData: load(TEXTURES.sedimentData, false),
+    rockColor: load(TEXTURES.rockColor, true),
+    rockData: load(TEXTURES.rockData, false),
+  };
 }
 
 /**
@@ -213,46 +209,34 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
     }
     g.computeVertexNormals();
 
-    // Vertex colours: pale sediment on the flats, dark bare rock on the steep
-    // walls, and broad patches so the texture never reads as a repeating tile.
-    const normals = g.attributes.normal as THREE.BufferAttribute;
+    // Vertex colours only shade: broad brighter and darker patches across the
+    // ground. The colour itself comes from the textures.
     const patches = new SimplexNoise({ random: mulberry(5) });
     const colors = new Float32Array(pos.count * 3);
-    const sediment = new THREE.Color("#b3aa98");
-    const rock = new THREE.Color("#6a645b");
-    const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const steep = THREE.MathUtils.smoothstep(1 - normals.getY(i), 0.18, 0.55);
-      const patch = patches.noise(x * 0.06, z * 0.06) * 0.5 + patches.noise(x * 0.2, z * 0.2) * 0.2;
-      c.copy(sediment).lerp(rock, steep).multiplyScalar(0.85 + patch * 0.22);
-      colors.set([c.r, c.g, c.b], i * 3);
+      const v = 0.9 + patches.noise(x * 0.06, z * 0.06) * 0.12 + patches.noise(x * 0.2, z * 0.2) * 0.05;
+      colors.set([v, v, v], i * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return g;
   }, [lowPower, terrain]);
 
   const material = useMemo(() => {
-    const { map, bumpMap } = makeSedimentTextures(lowPower ? 256 : 512);
-    const m = new THREE.MeshStandardMaterial({
-      map,
-      bumpMap,
-      bumpScale: 1.4,
-      vertexColors: true,
-      roughness: 0.96,
-      metalness: 0,
-    });
-    m.onBeforeCompile = (shader) => applyTriplanar(shader, lowPower);
-    m.customProgramCacheKey = () => `seafloor-triplanar-${lowPower ? 1 : 0}`;
+    const textures = loadTextures();
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    m.onBeforeCompile = (shader) => applyTriplanar(shader, textures, lowPower);
+    m.customProgramCacheKey = () => `seafloor-photo-${lowPower ? 1 : 0}`;
+    m.userData.textures = textures;
     return m;
   }, [lowPower]);
 
   useEffect(
     () => () => {
       geometry.dispose();
-      material.map?.dispose();
-      material.bumpMap?.dispose();
+      const textures = material.userData.textures as Record<string, THREE.Texture>;
+      Object.values(textures).forEach((t) => t.dispose());
       material.dispose();
     },
     [geometry, material],
@@ -267,7 +251,6 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
 }
 
 type Terrain = ReturnType<typeof makeTerrain>;
-
 /**
  * What lies on the ground: fields of dark manganese nodules on the plain,
  * fallen boulders along the trench walls, and a few pale sea cucumbers,
@@ -345,7 +328,7 @@ function Nodules({ terrain, lowPower }: { terrain: Terrain; lowPower: boolean })
     );
 
     const bouldersMesh = new THREE.InstancedMesh(
-      lumpy(3, 0.32, 13),
+      lumpy(3, 0.2, 13),
       new THREE.MeshStandardMaterial({ color: "#2f2b27", roughness: 1 }),
       lowPower ? 120 : 260,
     );
