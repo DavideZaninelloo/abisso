@@ -47,9 +47,10 @@ function DescentRig() {
   useFrame((state, dt) => {
     const delta = Math.min(dt, 1 / 20);
 
-    // A touch of weight, but the camera stays with the scroll.
+    // Lenis already smooths the scroll; the camera only filters frame jitter on
+    // top of it, so the scene moves in step with the copy instead of trailing it.
     const previous = descent.smoothProgress;
-    descent.smoothProgress = THREE.MathUtils.damp(previous, descent.progress, 6, delta);
+    descent.smoothProgress = THREE.MathUtils.damp(previous, descent.progress, 18, delta);
     descent.smoothDepth = progressToDepth(descent.smoothProgress);
     const d = descent.smoothDepth;
 

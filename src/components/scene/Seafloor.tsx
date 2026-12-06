@@ -133,6 +133,67 @@ function makeSedimentTextures(size: number) {
 }
 
 /**
+ * Triplanar texturing: the sediment texture is projected along all three axes and
+ * blended by the surface normal, so the steep trench walls get undistorted rock
+ * texture instead of the plane's UVs stretched into vertical streaks. The bump is
+ * also triplanar, with a finer second layer, and a coarse layer modulates the
+ * colour so the tile never visibly repeats.
+ */
+function applyTriplanar(shader: THREE.WebGLProgramParametersWithUniforms, lowPower: boolean) {
+  shader.uniforms.uTile = { value: TILE };
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      "#include <common>\nvarying vec3 vObjPos;\nvarying vec3 vObjNormal;",
+    )
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvObjPos = position;\nvObjNormal = normal;",
+    );
+
+  const helpers = /* glsl */ `
+uniform float uTile;
+varying vec3 vObjPos;
+varying vec3 vObjNormal;
+vec3 triWeights() {
+  vec3 w = pow(abs(normalize(vObjNormal)), vec3(4.0));
+  return w / (w.x + w.y + w.z);
+}
+vec4 triSample(sampler2D tex, float scale) {
+  vec3 w = triWeights();
+  vec3 p = vObjPos / scale;
+  return texture2D(tex, p.zy) * w.x + texture2D(tex, p.xz) * w.y + texture2D(tex, p.xy + 0.37) * w.z;
+}
+`;
+  const detail = lowPower ? "" : "h += 0.4 * triSample(bumpMap, uTile * 0.27).r;";
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${helpers}`)
+    .replace(
+      "#include <map_fragment>",
+      /* glsl */ `
+#ifdef USE_MAP
+  vec4 sampledDiffuseColor = triSample(map, uTile);
+  // Coarse layer: broad light and dark patches that break up the repetition.
+  float macro = triSample(map, uTile * 5.3).r;
+  sampledDiffuseColor.rgb *= 0.7 + macro * 0.75;
+  diffuseColor *= sampledDiffuseColor;
+#endif
+`,
+    )
+    .replace(
+      "#include <normal_fragment_maps>",
+      /* glsl */ `
+#ifdef USE_BUMPMAP
+  float h = triSample(bumpMap, uTile).r;
+  ${detail}
+  vec2 dHdxy = vec2(dFdx(h), dFdy(h)) * bumpScale;
+  normal = perturbNormalArb(-vViewPosition, normal, dHdxy, faceDirection);
+#endif
+`,
+    );
+}
+
+/**
  * The abyssal plain with a trench cut through it along the view direction.
  * The camera comes down onto the plain, then sinks between the trench walls down
  * to Challenger Deep: one continuous piece of terrain, lit only by the torch.
@@ -174,14 +235,17 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
 
   const material = useMemo(() => {
     const { map, bumpMap } = makeSedimentTextures(lowPower ? 256 : 512);
-    return new THREE.MeshStandardMaterial({
+    const m = new THREE.MeshStandardMaterial({
       map,
       bumpMap,
-      bumpScale: 2.2,
+      bumpScale: 1.4,
       vertexColors: true,
       roughness: 0.96,
       metalness: 0,
     });
+    m.onBeforeCompile = (shader) => applyTriplanar(shader, lowPower);
+    m.customProgramCacheKey = () => `seafloor-triplanar-${lowPower ? 1 : 0}`;
+    return m;
   }, [lowPower]);
 
   useEffect(

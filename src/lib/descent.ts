@@ -21,9 +21,10 @@ export const worldY = (depth: number) => -depthToProgress(depth) * WORLD_SCALE;
 
 type Key = readonly [progress: number, depth: number];
 
+// The descent starts on the very first scroll, so the scene and the copy always
+// move together; only the very end holds still, on the seafloor.
 const KEYS: readonly Key[] = [
   [0, 0],
-  [0.05, 0],
   [0.2, 200],
   [0.38, 1000],
   [0.58, 4000],
