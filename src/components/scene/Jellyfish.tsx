@@ -175,7 +175,7 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
     // On a portrait screen the copy spans almost the whole width, so the jellyfish
     // keep to the side edges (partly cut by the frame) and shrink a little,
     // instead of floating behind the titles.
-    const portrait = THREE.MathUtils.smoothstep(aspect, 1.1, 0.8);
+    const portrait = 1 - THREE.MathUtils.smoothstep(aspect, 0.8, 1.1);
     const cam = state.camera as THREE.PerspectiveCamera;
     const halfWidth = -spec.z * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * aspect;
     const edgeX = Math.sign(spec.x) * halfWidth * (0.92 + (spec.seed - 0.5) * 0.12);
@@ -191,7 +191,7 @@ function Jelly({ spec, bellGeometry }: { spec: JellySpec; bellGeometry: THREE.Bu
     // Hidden when far from the camera (the world group moves, so compare world space).
     g.getWorldPosition(projected);
     const distance = projected.length();
-    u.uVisible.value = THREE.MathUtils.smoothstep(34, 14, distance);
+    u.uVisible.value = 1 - THREE.MathUtils.smoothstep(distance, 14, 34);
     g.visible = u.uVisible.value > 0.002;
     if (!g.visible) return;
 
