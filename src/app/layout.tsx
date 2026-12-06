@@ -21,10 +21,21 @@ const plexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
+const title = "ABISSO — Istituto per la ricerca degli abissi";
+const description =
+  "Una discesa dalla superficie fino a 10.935 metri. Progetto dimostrativo di Davide Zaninello.";
+
 export const metadata: Metadata = {
-  title: "ABISSO — Istituto per la ricerca degli abissi",
-  description:
-    "Una discesa dalla superficie fino a 10.935 metri. Progetto dimostrativo di Davide Zaninello.",
+  title,
+  description,
+  openGraph: {
+    title,
+    description,
+    siteName: "ABISSO",
+    locale: "it_IT",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export const viewport: Viewport = {
