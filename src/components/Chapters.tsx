@@ -7,6 +7,7 @@ import { useGSAP } from "@gsap/react";
 import { CHAPTERS, type Chapter } from "@/lib/chapters";
 import { PAGE_LENGTH_VH, depthToProgress } from "@/lib/descent";
 import { Finale } from "./Finale";
+import { Plate } from "./Plate";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -20,57 +21,112 @@ function ChapterBlock({ chapter }: { chapter: Chapter }) {
   const isHero = chapter.kind === "hero";
   const isZone = chapter.kind === "zone";
   const left = chapter.align === "left";
+  const plate = chapter.plate;
 
   return (
     <section
       data-chapter={chapter.kind}
       className={[
         "chapter absolute inset-x-0 -translate-y-1/2 px-6 md:px-16",
-        left ? "text-left" : "text-center",
+        left || plate ? "text-left" : "text-center",
       ].join(" ")}
       style={{ top: topFor(chapter.depth) }}
     >
-      <div className={left ? "max-w-md md:ml-[8vw]" : "mx-auto max-w-2xl"}>
-        {chapter.eyebrow && (
-          <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ink/60">
-            {chapter.eyebrow}
-          </p>
-        )}
-        {chapter.title &&
-          (isHero ? (
-            <h1 className="mt-6 font-serif text-[clamp(5rem,16vw,13rem)] italic leading-[0.85] tracking-[-0.02em] text-ink">
-              {chapter.title}
-            </h1>
-          ) : (
-            <h2
+      <div
+        className={
+          plate
+            ? [
+                // Photo and copy side by side; on small screens the photo sits above.
+                "mx-auto flex max-w-md flex-col gap-7 md:max-w-none md:items-center md:gap-14",
+                left ? "md:ml-[8vw] md:mr-56 md:flex-row-reverse md:justify-end" : "md:mr-52 md:ml-[8vw] md:flex-row",
+              ].join(" ")
+            : left
+              ? "max-w-md md:ml-[8vw]"
+              : "mx-auto max-w-2xl"
+        }
+      >
+        {plate && <Plate plate={plate} className="w-[78%] shrink-0 md:w-[min(34vw,520px)]" />}
+        <div className={plate ? "md:max-w-md" : undefined}>
+          {chapter.eyebrow && (
+            <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ink/60">
+              {chapter.eyebrow}
+            </p>
+          )}
+          {chapter.title &&
+            (isHero ? (
+              <h1 className="mt-6 font-serif text-[clamp(5rem,16vw,13rem)] italic leading-[0.85] tracking-[-0.02em] text-ink">
+                {chapter.title}
+              </h1>
+            ) : (
+              <h2
+                className={[
+                  "mt-5 font-serif italic leading-[0.95] tracking-[-0.01em] text-ink",
+                  isZone ? "text-[clamp(3rem,8vw,6.5rem)]" : "text-4xl",
+                ].join(" ")}
+              >
+                {chapter.title}
+              </h2>
+            ))}
+          {chapter.body && (
+            <p
               className={[
-                "mt-5 font-serif italic leading-[0.95] tracking-[-0.01em] text-ink",
-                isZone ? "text-[clamp(3rem,8vw,6.5rem)]" : "text-4xl",
+                "text-pretty text-ink/80",
+                isHero ? "mx-auto mt-8 max-w-md text-base md:text-lg" : "mt-6 text-base md:text-[17px] md:leading-relaxed",
+                chapter.kind === "fact" && !chapter.eyebrow ? "mt-0" : "",
               ].join(" ")}
             >
-              {chapter.title}
-            </h2>
-          ))}
-        {chapter.body && (
-          <p
-            className={[
-              "text-pretty text-ink/80",
-              isHero ? "mx-auto mt-8 max-w-md text-base md:text-lg" : "mt-6 text-base md:text-[17px] md:leading-relaxed",
-              chapter.kind === "fact" && !chapter.eyebrow ? "mt-0" : "",
-            ].join(" ")}
-          >
-            {chapter.body}
-          </p>
-        )}
-        {isHero && (
-          <p className="mt-16 font-mono text-[10px] uppercase tracking-[0.3em] text-ink/50">
-            Scorri per immergerti
-            <span className="mx-auto mt-4 block h-10 w-px animate-[cue_2.4s_ease-in-out_infinite] bg-gradient-to-b from-ink/60 to-transparent" />
-          </p>
-        )}
+              {chapter.body}
+            </p>
+          )}
+          {isHero && (
+            <p className="mt-16 font-mono text-[10px] uppercase tracking-[0.3em] text-ink/50">
+              Scorri per immergerti
+              <span className="mx-auto mt-4 block h-10 w-px animate-[cue_2.4s_ease-in-out_infinite] bg-gradient-to-b from-ink/60 to-transparent" />
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );
+}
+
+/**
+ * Warps a plate as it enters and leaves the screen, as if seen through moving
+ * water, and settles it to a still photograph while it is readable.
+ * Tied directly to the scroll position: no easing in time, no holds.
+ */
+function warpPlate(figure: HTMLElement) {
+  const filterId = figure.dataset.filterId;
+  const warp = figure.querySelector<SVGElement>("[data-plate-warp]");
+  const noise = figure.querySelector<SVGElement>("[data-plate-noise]");
+  const image = figure.querySelector<SVGElement>("[data-plate-image]");
+  if (!filterId || !warp || !noise || !image) return;
+
+  let filtered = false;
+  const apply = (progress: number) => {
+    // 1 at the screen edges, 0 across the middle stretch.
+    const edge = progress < 0.32 ? 1 - progress / 0.32 : progress > 0.68 ? (progress - 0.68) / 0.32 : 0;
+    const k = edge * edge * (3 - 2 * edge);
+    if (k < 0.002) {
+      // A filter left on, even at zero strength, costs a repaint on every frame.
+      if (filtered) image.removeAttribute("filter");
+      filtered = false;
+      return;
+    }
+    if (!filtered) image.setAttribute("filter", `url(#${filterId})`);
+    filtered = true;
+    warp.setAttribute("scale", (k * 90).toFixed(1));
+    // The pattern drifts with the scroll, so the ripple moves instead of sitting still.
+    noise.setAttribute("baseFrequency", `${(0.004 + progress * 0.003).toFixed(4)} ${(0.02 + k * 0.012).toFixed(4)}`);
+  };
+
+  ScrollTrigger.create({
+    trigger: figure,
+    start: "top bottom",
+    end: "bottom top",
+    onUpdate: (self) => apply(self.progress),
+    onRefresh: (self) => apply(self.progress),
+  });
 }
 
 export function Chapters() {
@@ -111,6 +167,8 @@ export function Chapters() {
             .to(el, { ...gone, duration: 0.25 });
         }
       });
+
+      if (!reduce) gsap.utils.toArray<HTMLElement>(".plate").forEach(warpPlate);
     },
     { scope: root },
   );

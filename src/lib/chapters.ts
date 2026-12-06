@@ -12,6 +12,18 @@ export type Chapter = {
   title?: string;
   body?: string;
   align?: "left" | "center";
+  /** Archive photograph shown beside the copy, as evidence from the expedition. */
+  plate?: Plate;
+};
+
+export type Plate = {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  /** Plate number, in roman numerals, as in a printed expedition report. */
+  number: string;
+  caption: string;
 };
 
 export const CHAPTERS: readonly Chapter[] = [
@@ -29,6 +41,14 @@ export const CHAPTERS: readonly Chapter[] = [
     kind: "fact",
     eyebrow: "La missione",
     body: "Esploriamo gli abissi oceanici e rendiamo pubblico tutto ciò che troviamo: mappe, immagini, specie mai descritte.",
+    plate: {
+      src: "/media/plates/nave.webp",
+      width: 1200,
+      height: 806,
+      alt: "Una nave oceanografica bianca, piccola sull'orizzonte, in mare aperto all'alba sotto un cielo coperto.",
+      number: "I",
+      caption: "La nave appoggio, all'alba del primo giorno di campagna",
+    },
   },
   {
     id: "meso",
@@ -37,6 +57,14 @@ export const CHAPTERS: readonly Chapter[] = [
     eyebrow: "200 m · Mesopelagica",
     title: "Zona del crepuscolo",
     body: "Qui resta circa l’1% della luce del sole. Abbastanza per distinguere il sopra dal sotto, non per vedere.",
+    plate: {
+      src: "/media/plates/sommergibile.webp",
+      width: 1200,
+      height: 806,
+      alt: "Un piccolo sommergibile bianco e giallo sul ponte bagnato della nave; due tecnici in tenuta arancione controllano i tubi.",
+      number: "II",
+      caption: "Controlli sul ponte prima dell'immersione",
+    },
   },
   {
     id: "migrazione",
@@ -74,6 +102,14 @@ export const CHAPTERS: readonly Chapter[] = [
     kind: "fact",
     align: "left",
     body: "Dall’alto cade senza sosta la neve marina: resti organici che impiegano settimane a toccare il fondo. È il cibo di quasi tutto ciò che vive quaggiù.",
+    plate: {
+      src: "/media/plates/fondale.webp",
+      width: 1200,
+      height: 800,
+      alt: "Il fondale abissale illuminato da due fari: sedimento chiaro, oloturie e particelle di neve marina sospese nei fasci di luce.",
+      number: "III",
+      caption: "Pianura abissale sotto i fari del ROV",
+    },
   },
   {
     id: "adale",
@@ -100,4 +136,3 @@ export const CHAPTERS: readonly Chapter[] = [
   },
 ];
 
-/** Scroll progress of every stop: each chapter, then the finale at the very end. */
