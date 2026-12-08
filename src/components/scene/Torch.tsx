@@ -103,8 +103,10 @@ export function Torch() {
     if (rig.current) {
       rig.current.position.copy(camera.position);
       rig.current.quaternion.copy(camera.quaternion);
-      rig.current.visible = power > 0.001;
     }
+    // The lights stay in the scene at zero intensity: adding or removing a light
+    // makes three.js recompile every lit material, a visible hitch mid-scroll.
+    if (halo.current) halo.current.visible = power > 0.001;
 
     // Aim the spot through the pointer, 12 units ahead.
     const reach = 12;
