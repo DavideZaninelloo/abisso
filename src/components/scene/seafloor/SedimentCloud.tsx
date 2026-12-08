@@ -5,7 +5,8 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { descent } from "@/lib/descent-state";
 import { seededRandom } from "@/lib/random";
-import { torchPower } from "./Torch";
+import type { Ground } from "./terrain";
+import { torchPower } from "../Torch";
 
 const vertexShader = /* glsl */ `
 uniform float uTime;
@@ -87,11 +88,6 @@ void main() {
   gl_FragColor = vec4(col, alpha);
 }
 `;
-
-type Ground = {
-  heightAt: (x: number, z: number) => number;
-  trenchAt: (x: number, z: number) => number;
-};
 
 /**
  * Silt stirred up off the bottom: a low haze of soft puffs hugging the plain and

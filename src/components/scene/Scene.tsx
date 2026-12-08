@@ -13,7 +13,7 @@ import { ParticleLayer } from "./Particles";
 import { Torch } from "./Torch";
 import { Jellyfish } from "./Jellyfish";
 import { Lure } from "./Lure";
-import { Seafloor, trenchOffset } from "./Seafloor";
+import { Seafloor, trenchOffset } from "./seafloor";
 
 const PALETTE_COLORS = PALETTE.map(([d, hex]) => [d, new THREE.Color(hex)] as const);
 

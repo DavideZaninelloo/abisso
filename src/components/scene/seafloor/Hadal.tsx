@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { worldY } from "@/lib/descent";
 import { seededRandom } from "@/lib/random";
+import type { Ground } from "./terrain";
 
 /** Where the hadal snailfish swims: its real range ends around 8,300 m. */
 const SNAILFISH_DEPTH = 7400;
@@ -138,7 +139,6 @@ function Snailfish() {
   );
 }
 
-type Ground = { heightAt: (x: number, z: number) => number };
 
 type Hopper = { cx: number; cz: number; radius: number; speed: number; phase: number; size: number };
 
