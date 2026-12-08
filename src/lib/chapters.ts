@@ -2,7 +2,7 @@ import { MAX_DEPTH } from "./descent";
 
 /**
  * Copy of the descent, anchored to depths in metres.
- * Facts are rounded and kept conservative; sources are listed in docs/fonti.md.
+ * Facts are rounded and kept conservative; sources are listed in docs/sources.md.
  */
 export type Chapter = {
   id: string;

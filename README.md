@@ -1,5 +1,7 @@
 # ABISSO
 
+[![CI](https://github.com/DavideZaninelloo/abisso/actions/workflows/ci.yml/badge.svg)](https://github.com/DavideZaninelloo/abisso/actions/workflows/ci.yml)
+
 **A scroll-driven descent from the ocean surface to the bottom of the Mariana Trench, rendered in real time in the browser.**
 
 **Live:** [abisso-sigma.vercel.app](https://abisso-sigma.vercel.app)
@@ -19,11 +21,11 @@ Concept, art direction, design and development: **Davide Zaninello**.
 - **Changing light with depth.** The surface is seen from below with sun shafts; the light fades out, the submersible's torch switches on, and below 1,000 m the only light comes from the torch and from bioluminescent animals.
 - **Photo-scanned seafloor.** CC0 materials from ambientCG, mapped triplanar so the trench walls don't stretch, with rock or sediment chosen by slope.
 - **Animals placed where they really live.** Bioluminescent jellyfish in the midnight zone, an anglerfish lure, a hadal snailfish at 7,400 m (no fish has been filmed below ~8,300 m), and amphipods on the trench floor.
-- **Archive plates.** Stills and short films (AI-generated, then graded and encoded) that warp as if seen through moving water while they scroll past.
+- **Archive plates.** Stills and short films (generated, then selected, graded and encoded to a shared brief) that warp as if seen through moving water while they scroll past.
 - **Optional sound.** A drone that darkens with depth, bubbles that follow scroll speed, and a sonar ping at each new zone. Off by default.
 - **A live instrument panel (HUD)** with depth, pressure, temperature, residual sunlight and current zone.
 - **Adaptive performance.** Resolution follows the measured frame rate, and scene parts are only drawn near the depth where they appear.
-- **Facts checked against sources.** Every number quoted on the site is in [docs/fonti.md](docs/fonti.md).
+- **Facts checked against sources.** Every number quoted on the site is in [docs/sources.md](docs/sources.md), and the copy is unit-tested against the depth model.
 
 ## The descent
 
@@ -64,33 +66,49 @@ flowchart LR
 
 - `src/lib/descent.ts` maps scroll progress to depth with non-linear keyframes, so zones with more content get more scroll. It also holds the zones, the colour palette and the HUD physics.
 - `src/lib/descent-state.ts` is per-frame state shared by Lenis, the scene, the HUD and the sound, kept outside React so nothing re-renders on scroll.
-- `src/components/scene/` is the WebGL layer: water surface, light rays, GPU particle layers, torch, jellyfish, lure, seafloor, sediment haze and hadal creatures.
+- `src/components/scene/` is the WebGL layer: water surface, light rays, GPU particle layers, torch, jellyfish and lure; `scene/seafloor/` holds the terrain model, the triplanar material, the objects on the ground, the sediment haze and the hadal creatures.
 - `src/components/Chapters.tsx` places each block of copy at the scroll position of its depth and drives the water warp on the plates.
 - `src/lib/sound.ts` is the sound engine: crossfaded loops scheduled ahead of time, a low-pass filter tied to depth, pings on zone changes.
 
-A longer write-up of the process, the techniques and the problems solved along the way is in **[docs/case-study.md](docs/case-study.md)**.
+The module map, the frame-by-frame data flow and the rules for adding a scene layer are in **[docs/architecture.md](docs/architecture.md)**. A longer write-up of the process, the techniques and the problems solved along the way is in **[docs/case-study.md](docs/case-study.md)**.
 
-## Run locally
+## Development
+
+Requires Node.js 20.9 or later (`.nvmrc` pins 24).
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:3000
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+| Script | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` | Production build (statically prerendered) |
+| `npm run lint` | ESLint (Next.js config) |
+| `npm run typecheck` | TypeScript, strict mode |
+| `npm run test` | Unit tests (Vitest): depth model, copy and plates, terrain, seeded generators |
+| `npm run check` | Lint, typecheck and tests together |
+
+Every push and pull request runs lint, typecheck, tests and a production build on GitHub Actions. `main` deploys to Vercel.
 
 ## Credits
 
 - **Seafloor textures:** [ambientCG](https://ambientcg.com) Ground054 and Rock058, CC0.
-- **Plates, films and sound:** AI-generated for this project, then selected, graded and encoded by hand. Details in [docs/asset-pipeline.md](docs/asset-pipeline.md).
+- **Plates, films and sound:** generated with image, video and audio models for this project, then selected, graded and encoded. Process and selection criteria in [docs/asset-pipeline.md](docs/asset-pipeline.md).
 - **Fonts:** Instrument Serif, Geist, IBM Plex Mono (Google Fonts).
-- **Facts:** NOAA, MBARI (Martini & Haddock 2017), Natural History Museum and others; see [docs/fonti.md](docs/fonti.md).
+- **Facts:** NOAA, MBARI (Martini & Haddock 2017), Natural History Museum and others; see [docs/sources.md](docs/sources.md).
 
 ABISSO is a demonstration project: the institute, its expeditions and its donation button are fictional.
 
+## License
+
+The source code is released under the [MIT License](LICENSE). The media in `public/media/plates` and `public/media/audio` are not covered by it and may not be reused; the seafloor textures are CC0 from ambientCG.
+
 ## Docs
 
-- [Case study](docs/case-study.md)
-- [Art direction and storyboard](docs/direzione-artistica.md) (Italian)
-- [Sources for the facts quoted on the site](docs/fonti.md) (Italian)
-- [Generated assets: prompts, results and integration](docs/asset-pipeline.md)
+- [Case study](docs/case-study.md): idea, decisions, performance work, bugs
+- [Architecture](docs/architecture.md): module map, data flow, conventions
+- [Art direction and storyboard](docs/art-direction.md)
+- [Asset pipeline](docs/asset-pipeline.md): how the media were produced, chosen and prepared
+- [Sources](docs/sources.md) for every fact quoted on the site

@@ -17,7 +17,7 @@ Three things the piece had to show:
 - **Technique:** shaders, GPU particles, light that changes with depth, interaction with the pointer, smooth performance.
 - **Taste:** the restrained typography and interface of a scientific institute, not a video game.
 
-The full art direction (palette by depth, type, storyboard) is in [direzione-artistica.md](direzione-artistica.md).
+The full art direction (palette by depth, type, storyboard) is in [art-direction.md](art-direction.md).
 
 ## 2. Art direction in short
 
@@ -94,7 +94,7 @@ The site is about real science, so the creatures follow it:
 - **Hadal snailfish** (*Pseudoliparis*) at 7,400 m: pale, gelatinous, half see-through, built from a lathe profile with a travelling wave down the tail. It is not on the bottom on purpose: the deepest fish ever filmed was at 8,336 m (Natural History Museum, 2023), and no fish is known from the depth of Challenger Deep.
 - **Amphipods** on the trench floor: the small pale crustaceans that really swarm the bottom of Challenger Deep. A crowd of instanced bodies circles a boulder and hops now and then.
 
-Every fact quoted in the copy was checked against a source before publishing: see [fonti.md](fonti.md).
+Every fact quoted in the copy was checked against a source before publishing: see [sources.md](sources.md).
 
 ## 7. Archive plates and films
 
@@ -104,7 +104,7 @@ The copy is accompanied by "archive plates": two stills and three short films, n
 - **Films** play only while on screen. One-shot clips restart each time they come into view; the anglerfish clip loops.
 - **Order follows logic.** The hatch-closing clip first sat next to a deep chapter, but a hatch closes before the dive. It moved to the mission chapter, captioned "still at the surface".
 
-The stills and films were generated with AI tools, then selected, graded towards the site's palette and encoded (H.264, no audio, poster from the first frame). Every prompt, retake and decision is logged in [asset-pipeline.md](asset-pipeline.md).
+The stills and films were generated with image and video models against a shared written brief, reviewed frame by frame, redone where they drifted from it, then graded towards the site's palette and encoded (H.264, no audio, poster from the first frame). The brief, the rejected takes and why, and the processing are in [asset-pipeline.md](asset-pipeline.md).
 
 ## 8. Sound
 
@@ -144,7 +144,8 @@ What changed:
 
 - Screenshots at fixed depths, desktop and mobile, after every visual change, compared side by side with the previous version and with the live site.
 - Renderer statistics (draw calls, triangles, points, resolution) per depth for the performance work.
-- `tsc`, ESLint and a production build before every commit; deployed on Vercel from `main`.
+- Unit tests (Vitest) for the parts that can be wrong without looking wrong: the scroll-to-depth mapping and its inverse, the zones, the HUD physics, the terrain clearance at the bottom of the trench, and the copy itself (chapter order, plate files that exist, plate numbering, the pressure stated in the text against the model).
+- Lint, strict type checking, tests and a production build on every push (GitHub Actions); deployed on Vercel from `main`.
 
 ## 12. What could come next
 
