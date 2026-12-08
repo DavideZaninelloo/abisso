@@ -12,7 +12,7 @@ import {
   zoneAt,
 } from "@/lib/descent";
 
-const metres = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const metres = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: "always" });
 const oneDecimal = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -30,12 +30,13 @@ function formatLight(pct: number) {
  */
 export function Hud() {
   const depthRef = useRef<HTMLSpanElement>(null);
-  const markerDepthRef = useRef<HTMLSpanElement>(null);
+  const mobileDepthRef = useRef<HTMLSpanElement>(null);
   const pressureRef = useRef<HTMLSpanElement>(null);
   const tempRef = useRef<HTMLSpanElement>(null);
   const lightRef = useRef<HTMLSpanElement>(null);
   const zoneRef = useRef<HTMLSpanElement>(null);
   const zoneLabelRef = useRef<HTMLSpanElement>(null);
+  const zoneMobileRef = useRef<HTMLSpanElement>(null);
   const markerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export function Hud() {
       const d = descent.sceneReady ? descent.smoothDepth : descent.depth;
       const depthText = metres.format(d);
       if (depthRef.current) depthRef.current.textContent = depthText;
-      if (markerDepthRef.current) markerDepthRef.current.textContent = depthText;
+      if (mobileDepthRef.current) mobileDepthRef.current.textContent = depthText;
       if (pressureRef.current) pressureRef.current.textContent = metres.format(pressureAtm(d));
       if (tempRef.current) tempRef.current.textContent = oneDecimal.format(temperatureC(d));
       if (lightRef.current) lightRef.current.textContent = formatLight(sunlightPct(d));
@@ -55,6 +56,7 @@ export function Hud() {
         lastZone = zone.id;
         if (zoneRef.current) zoneRef.current.textContent = zone.name;
         if (zoneLabelRef.current) zoneLabelRef.current.textContent = zone.label;
+        if (zoneMobileRef.current) zoneMobileRef.current.textContent = zone.name;
       }
       if (markerRef.current) {
         markerRef.current.style.transform = `translateY(${(depthToProgress(d) * 100).toFixed(3)}%)`;
@@ -123,13 +125,20 @@ export function Hud() {
           </span>
           <div ref={markerRef} className="absolute inset-x-0 top-0 h-full will-change-transform">
             <span className="absolute left-1/2 top-0 block size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-glow shadow-[0_0_12px_2px_rgba(92,242,227,0.7)]" />
-            {/* Small screens have no instrument panel: the depth rides on the marker. */}
-            <span className="absolute right-3 top-0 -translate-y-1/2 whitespace-nowrap text-[10px] tracking-[0.12em] text-ink tabular-nums md:hidden">
-              <span ref={markerDepthRef}>0</span> m
-            </span>
           </div>
         </div>
       </div>
+
+      {/* Small screens have no instrument panel. The reading sits in the header row,
+          where the copy only passes on its way in and out, never while it is read. */}
+      <p className="fixed inset-x-0 top-6 text-center leading-none md:hidden">
+        <span className="text-[10px] tracking-[0.12em] text-ink tabular-nums">
+          <span ref={mobileDepthRef}>0</span> m
+        </span>
+        <span ref={zoneMobileRef} className="mt-1.5 block text-[8px] tracking-[0.2em] text-ink/45">
+          Epipelagica
+        </span>
+      </p>
     </aside>
   );
 }
