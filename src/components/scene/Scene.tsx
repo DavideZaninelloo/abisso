@@ -99,6 +99,16 @@ function DescentRig() {
   return null;
 }
 
+/** Development only: exposes the renderer so headless checks can read its stats. */
+function DevStats() {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    (window as unknown as { __abissoGl?: THREE.WebGLRenderer }).__abissoGl = gl;
+  }, [gl]);
+  return null;
+}
+
 /** Signals the DOM once the first frame is on screen. */
 function ReadySignal() {
   const fired = useRef(false);
@@ -140,6 +150,7 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
     <>
       <DescentRig />
       <ReadySignal />
+      <DevStats />
       <WaterSurface />
       <LightRays />
       <Torch />
@@ -182,7 +193,14 @@ export function Scene({ lowPower }: { lowPower: boolean }) {
       </World>
 
       <EffectComposer multisampling={0} enableNormalPass={false}>
-        <Bloom intensity={0.9} luminanceThreshold={0.55} luminanceSmoothing={0.25} mipmapBlur />
+        {/* Fewer blur levels on phones: most of the bloom cost, little visible difference. */}
+        <Bloom
+          intensity={0.9}
+          luminanceThreshold={0.55}
+          luminanceSmoothing={0.25}
+          mipmapBlur
+          levels={lowPower ? 5 : 8}
+        />
         <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.18} />
         <Vignette offset={0.28} darkness={0.75} />
       </EffectComposer>
