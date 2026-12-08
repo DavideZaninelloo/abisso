@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { descent } from "@/lib/descent-state";
@@ -114,6 +114,7 @@ export function ParticleLayer({
   seed,
 }: ParticleLayerProps) {
   const dpr = useThree((s) => s.viewport.dpr);
+  const points = useRef<THREE.Points>(null);
 
   const geometry = useMemo(() => {
     const rand = seededRandom(seed);
@@ -180,7 +181,8 @@ export function ParticleLayer({
     u.uBrightness.value = getBrightness(d);
     u.uGlowAmount.value = getGlowAmount(d);
     u.uOpacity.value = getOpacity ? getOpacity(d) : 1;
+    if (points.current) points.current.visible = u.uOpacity.value > 0.001;
   });
 
-  return <points geometry={geometry} material={material} frustumCulled={false} />;
+  return <points ref={points} geometry={geometry} material={material} frustumCulled={false} />;
 }

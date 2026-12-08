@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { descent } from "@/lib/descent-state";
 import * as THREE from "three";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -20,6 +22,8 @@ const Z_OFFSET = -SIZE / 2 + 22;
 /** Size of one tile of the photo textures, in scene units. */
 const SEDIMENT_TILE = 4;
 const ROCK_TILE = 7;
+/** Above this depth the floor is far below the fog: none of it is drawn. */
+const FLOOR_FROM = 3400;
 
 /**
  * Photo-scanned materials from ambientCG (CC0): Ground054, a pitted fine sediment
@@ -114,14 +118,29 @@ uniform sampler2D tRockData;
 uniform float uBump;
 varying vec3 vObjPos;
 varying vec3 vObjNormal;
-vec3 triWeights() {
+// Set once per fragment before any sampling: projection weights and screen-space
+// derivatives of the position, so samples can be skipped inside branches
+// without breaking mipmap selection.
+vec3 sfW;
+vec3 sfDx;
+vec3 sfDy;
+void sfSetup() {
   vec3 w = pow(abs(normalize(vObjNormal)), vec3(4.0));
-  return w / (w.x + w.y + w.z);
+  sfW = w / (w.x + w.y + w.z);
+  sfDx = dFdx(vObjPos);
+  sfDy = dFdy(vObjPos);
 }
 vec4 triSample(sampler2D tex, float tile) {
-  vec3 w = triWeights();
   vec3 p = vObjPos / tile;
-  return texture2D(tex, p.zy) * w.x + texture2D(tex, p.xz) * w.y + texture2D(tex, p.xy + 0.37) * w.z;
+  vec3 dx = sfDx / tile;
+  vec3 dy = sfDy / tile;
+  vec4 c = vec4(0.0);
+  float s = 0.0;
+  // Most of the ground faces up: the side projections are often negligible.
+  if (sfW.x > 0.02) { c += textureGrad(tex, p.zy, dx.zy, dy.zy) * sfW.x; s += sfW.x; }
+  if (sfW.y > 0.02) { c += textureGrad(tex, p.xz, dx.xz, dy.xz) * sfW.y; s += sfW.y; }
+  if (sfW.z > 0.02) { c += textureGrad(tex, p.xy + 0.37, dx.xy, dy.xy) * sfW.z; s += sfW.z; }
+  return c / max(s, 1e-4);
 }
 vec3 sfPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {
   vec3 sx = normalize(dFdx(surfPos));
@@ -137,25 +156,36 @@ vec3 sfPerturb(vec3 surfPos, vec3 surfNorm, vec2 dHdxy, float faceDir) {
   const rock = ROCK_TILE.toFixed(2);
   const detail = lowPower
     ? ""
-    : `sfHeight += 0.35 * mix(triSample(tSedimentData, ${sediment} * 0.29).r, triSample(tRockData, ${rock} * 0.31).r, sfRock);`;
+    : `float sfDetail = triSample(tSedimentData, ${sediment} * 0.29).r;
+  if (sfRock > 0.001) sfDetail = mix(sfDetail, triSample(tRockData, ${rock} * 0.31).r, sfRock);
+  sfHeight += 0.35 * sfDetail;`;
 
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${helpers}`)
     .replace(
       "#include <map_fragment>",
       /* glsl */ `
+  sfSetup();
   // Rock where the ground is steep, sediment on the flats, with a ragged edge.
   float sfSlope = abs(normalize(vObjNormal).y);
   vec4 sfSedData = triSample(tSedimentData, ${sediment});
-  vec4 sfRockData = triSample(tRockData, ${rock});
   float sfRock = 1.0 - smoothstep(0.5, 0.8, sfSlope + (sfSedData.r - 0.5) * 0.25);
-  vec4 sfColor = mix(triSample(tSedimentColor, ${sediment}), triSample(tRockColor, ${rock}), sfRock);
-  // Coarse layer: broad light and dark patches that hide the tiling.
-  float sfMacro = dot(triSample(tSedimentColor, ${sediment} * 6.1).rgb, vec3(0.333));
+  vec4 sfColor = triSample(tSedimentColor, ${sediment});
+  float sfHeight = sfSedData.r;
+  float sfRoughness = sfSedData.b;
+  // The rock textures are read only where there is rock.
+  if (sfRock > 0.001) {
+    vec4 sfRockData = triSample(tRockData, ${rock});
+    sfColor = mix(sfColor, triSample(tRockColor, ${rock}), sfRock);
+    sfHeight = mix(sfHeight, sfRockData.r, sfRock);
+    sfRoughness = mix(sfRoughness, sfRockData.b, sfRock);
+  }
+  // Coarse layer: broad light and dark patches that hide the tiling. Seen from
+  // above only, so a single flat projection is enough.
+  vec2 sfMacroUv = vObjPos.xz / (${sediment} * 6.1);
+  float sfMacro = dot(textureGrad(tSedimentColor, sfMacroUv, sfDx.xz / (${sediment} * 6.1), sfDy.xz / (${sediment} * 6.1)).rgb, vec3(0.333));
   sfColor.rgb *= 0.65 + sfMacro * 0.9;
   diffuseColor *= sfColor;
-  float sfHeight = mix(sfSedData.r, sfRockData.r, sfRock);
-  float sfRoughness = mix(sfSedData.b, sfRockData.b, sfRock);
 `,
     )
     .replace(
@@ -244,13 +274,24 @@ export function Seafloor({ lowPower }: { lowPower: boolean }) {
     [geometry, material],
   );
 
+  // The floor and everything on it only exist for the last part of the descent.
+  // Drawn for the first frames anyway (under the intro curtain), so shaders and
+  // textures are ready before it is needed and nothing compiles mid-scroll.
+  const group = useRef<THREE.Group>(null);
+  const warmup = useRef(0);
+  useFrame(() => {
+    if (!group.current) return;
+    warmup.current++;
+    group.current.visible = warmup.current < 4 || descent.smoothDepth > FLOOR_FROM;
+  });
+
   return (
-    <>
+    <group ref={group}>
       <mesh geometry={geometry} material={material} />
       <Nodules terrain={terrain} lowPower={lowPower} />
       <SedimentCloud ground={terrain} trenchX={TRENCH_X} lowPower={lowPower} />
       <Hadal ground={terrain} trenchX={TRENCH_X} lowPower={lowPower} />
-    </>
+    </group>
   );
 }
 
@@ -332,7 +373,7 @@ function Nodules({ terrain, lowPower }: { terrain: Terrain; lowPower: boolean })
     );
 
     const bouldersMesh = new THREE.InstancedMesh(
-      lumpy(3, 0.2, 13),
+      lumpy(2, 0.2, 13),
       new THREE.MeshStandardMaterial({ color: "#2f2b27", roughness: 1 }),
       lowPower ? 120 : 260,
     );
